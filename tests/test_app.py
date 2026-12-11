@@ -330,7 +330,7 @@ def test_monae_import(env, monkeypatch):
     assert (r["drafts"], r["quotes"], r["suppliers"], r["purchases"], r["recurring"], r["moved"]) == (1, 2, 2, 2, 1, 1), r
     assert r["numbering"]["pattern"] == "{AAAA}{MM}-{N}" and r["numbering"]["next"] == 44
     conn = db.connect()
-    docs = {d["number"]: d for d in conn.execute("SELECT * FROM documents").fetchall()}
+    docs = {d["number"]: d for d in conn.execute("SELECT * FROM documents WHERE kind <> 'devis'").fetchall()}
     assert docs["202609-41"]["status"] == "payee" and docs["202609-41"]["total_ttc"] == 1200
     assert docs["202610-42"]["status"] == "partielle" and docs["202610-42"]["total_ttc"] == 600
     assert docs["202610-43"]["kind"] == "avoir" and docs["202610-43"]["total_ttc"] == 120
@@ -351,9 +351,9 @@ def test_monae_import(env, monkeypatch):
     r2 = monae.get_job()["report"]
     assert r2["invoices"] == 0 and r2["purchases"] == 0 and r2["drafts"] == 0 and r2["refreshed"] >= 4, r2
     assert conn.execute("SELECT COUNT(*) FROM documents").fetchone()[0] == 6
-    inv = conn.execute("SELECT * FROM documents WHERE number='202609-41'").fetchone()
+    inv = conn.execute("SELECT * FROM documents WHERE number='202609-41' AND kind='facture'").fetchone()
     assert inv["total_ttc"] == 1200 and inv["kind"] == "facture"
-    assert conn.execute("SELECT total_ttc FROM documents WHERE number='MONAE-D202609-41'").fetchone()[0] == 6000
+    assert conn.execute("SELECT total_ttc FROM documents WHERE number='202609-41' AND kind='devis'").fetchone()[0] == 6000
     # numérotation continue
     import logic
     assert logic.preview_number(conn, "facture", "2026-11-20") == "202611-44"
@@ -852,3 +852,41 @@ def test_v9_quote_pdf_mentions(env):
     assert "Conditions de règlement appliquées sur les factures" in text
     assert "Date limite de règlement" in text and "40,00 €" in text and "BCE" in text
     assert f"BON DE COMMANDE – DEVIS N° {dv['number']}" in text and "Nom et qualité" in text and "Bon pour accord" in text
+
+
+def test_v9_quote_numbering_own_series(env, tmp_path):
+    appmod, db, c = env
+    import sqlite3
+    # ancienne base : numéro unique toutes séries confondues, devis MonAE préfixés
+    old = str(tmp_path / "old.db")
+    con = sqlite3.connect(old)
+    con.executescript(db.SCHEMA.replace("number TEXT,", "number TEXT UNIQUE,"))
+    con.execute("INSERT INTO clients(id, kind, name) VALUES (1, 'pro', 'X')")
+    con.execute("INSERT INTO documents(kind, number, status, client_id, issue_date) VALUES ('facture','245','emise',1,'2026-01-01')")
+    con.execute("INSERT INTO documents(kind, number, status, client_id, issue_date) VALUES ('devis','MONAE-D245','en_attente',1,'2026-11-14')")
+    con.execute("INSERT INTO documents(kind, number, status, client_id, issue_date, source_devis_id) VALUES ('facture','246','emise',1,'2026-11-20',2)")
+    con.execute("INSERT INTO lines(document_id, position, designation) VALUES (2, 1, 'A')")
+    con.commit(); con.close()
+    keep = db.DB_PATH
+    db.DB_PATH = old
+    try:
+        db.init_db()
+        conn = db.connect()
+        assert conn.execute("SELECT number FROM documents WHERE id=2").fetchone()[0] == "245"
+        assert conn.execute("SELECT COUNT(*) FROM lines WHERE document_id=2").fetchone()[0] == 1
+        assert conn.execute("SELECT source_devis_id FROM documents WHERE id=3").fetchone()[0] == 2
+        import logic
+        assert logic.next_number(conn, "devis", "2026-12-11") == "246"   # même si la facture 246 existe
+        conn.execute("INSERT INTO documents(kind, number, status, client_id) VALUES ('devis','246','en_attente',1)")
+        try:
+            conn.execute("INSERT INTO documents(kind, number, status, client_id) VALUES ('devis','246','en_attente',1)")
+            assert False, "doublon de devis accepté"
+        except sqlite3.IntegrityError:
+            pass
+        assert logic.next_number(conn, "devis", "2026-12-11") == "247"
+        assert os.path.exists(old + ".avant-numerotation-devis")
+        conn.commit()
+        conn.close()
+        db.init_db()  # sans effet la deuxième fois
+    finally:
+        db.DB_PATH = keep

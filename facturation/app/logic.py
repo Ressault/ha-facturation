@@ -53,7 +53,7 @@ def next_number(conn, kind: str, issue_date: str) -> str:
     n = int(s.get(ck) or 1)
     while True:
         number = format_number(pattern, year, n, month)
-        if not conn.execute("SELECT 1 FROM documents WHERE number = ?", (number,)).fetchone():
+        if not db.number_taken(conn, kind, number):
             break
         n += 1
     db.set_settings({ck: n + 1}, conn)

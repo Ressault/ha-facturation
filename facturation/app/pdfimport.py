@@ -243,7 +243,7 @@ def stage(conn, files):
         p["token"], p["filename"] = token, f.filename or "document.pdf"
         p["client_id"] = match_client(conn, p["client"])
         p["duplicate"] = bool(p["number"] and conn.execute(
-            "SELECT 1 FROM documents WHERE number=?", (p["number"],)).fetchone())
+            "SELECT 1 FROM documents WHERE number=? AND kind='devis'", (p["number"],)).fetchone())
         if p["duplicate"]:
             p["warnings"].append(f"Le numéro {p['number']} existe déjà : il sera ignoré sauf si vous le changez.")
         for ln in p["lines"]:
@@ -267,7 +267,7 @@ def save(conn, docs):
         if not number:
             errors.append(f"{label} : numéro manquant.")
             continue
-        if conn.execute("SELECT 1 FROM documents WHERE number=?", (number,)).fetchone():
+        if db.number_taken(conn, "devis", number):
             errors.append(f"{label} : ce numéro existe déjà.")
             continue
         issue = p.get("issue_date") or ""

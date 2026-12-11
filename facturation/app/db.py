@@ -1,6 +1,8 @@
 """Base SQLite : schéma, connexion, réglages."""
 import json
 import os
+import shutil
+import re
 import sqlite3
 from contextlib import contextmanager
 
@@ -35,7 +37,7 @@ CREATE TABLE IF NOT EXISTS clients (
 CREATE TABLE IF NOT EXISTS documents (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     kind TEXT NOT NULL,                         -- 'devis', 'facture', 'avoir'
-    number TEXT UNIQUE,                         -- NULL tant que brouillon (factures/avoirs)
+    number TEXT,                                -- NULL tant que brouillon ; unique par série (devis / factures)
     status TEXT NOT NULL DEFAULT 'brouillon',
     client_id INTEGER REFERENCES clients(id),
     issue_date TEXT,
@@ -340,7 +342,62 @@ def transaction():
         conn.close()
 
 
+def split_numbering():
+    """Devis et factures ont chacun leur numérotation (comme sur MonAE : devis n° 245 et facture n° 245
+    peuvent coexister). Les anciennes bases avaient un numéro unique toutes séries confondues : on refait
+    la table sans cette contrainte (copie de sécurité de la base juste avant)."""
+    if not os.path.exists(DB_PATH):
+        return
+    conn = sqlite3.connect(DB_PATH)
+    try:
+        row = conn.execute("SELECT sql FROM sqlite_master WHERE type='table' AND name='documents'").fetchone()
+        if not row or not re.search(r"\bnumber\s+TEXT\s+UNIQUE", row[0]):
+            return
+        conn.close()
+        shutil.copy2(DB_PATH, DB_PATH + ".avant-numerotation-devis")
+        conn = sqlite3.connect(DB_PATH, isolation_level=None)
+        conn.execute("PRAGMA foreign_keys = OFF")
+        conn.execute("BEGIN")
+        new_sql = re.sub(r"\bnumber\s+TEXT\s+UNIQUE", "number TEXT", row[0], count=1)
+        new_sql = re.sub(r"CREATE TABLE\s+(IF NOT EXISTS\s+)?\"?documents\"?", "CREATE TABLE documents_new", new_sql, count=1)
+        conn.execute(new_sql)
+        conn.execute("INSERT INTO documents_new SELECT * FROM documents")
+        conn.execute("DROP TABLE documents")
+        conn.execute("ALTER TABLE documents_new RENAME TO documents")
+        if conn.execute("PRAGMA foreign_key_check").fetchall():
+            conn.execute("ROLLBACK")
+            raise RuntimeError("Numérotation des devis : contrôle des liens en échec, base inchangée.")
+        conn.execute("COMMIT")
+    finally:
+        conn.close()
+
+
+def monae_quote_numbers(conn):
+    """Devis importés de MonAE : « MONAE-D245 » redevient « 245 », comme sur le PDF d'origine. La numérotation
+    des devis continue ensuite à la suite (246, 247…) si elle n'a pas été personnalisée."""
+    rows = conn.execute("SELECT id, number FROM documents WHERE kind = 'devis' AND number LIKE 'MONAE-D%'").fetchall()
+    for r in rows:
+        plain = r["number"][len("MONAE-D"):]
+        if plain and not number_taken(conn, "devis", plain, r["id"]):
+            conn.execute("UPDATE documents SET number = ? WHERE id = ?", (plain, r["id"]))
+    if rows:
+        cur = conn.execute("SELECT value FROM settings WHERE key = 'devis_pattern'").fetchone()
+        if not cur or cur[0] in ("", "D-{AAAA}-{NNN}"):
+            top = conn.execute("SELECT MAX(CAST(number AS INTEGER)) FROM documents WHERE kind = 'devis' "
+                               "AND number GLOB '[0-9]*' AND number NOT GLOB '*[^0-9]*'").fetchone()[0] or 0
+            conn.execute("INSERT OR REPLACE INTO settings(key, value) VALUES ('devis_pattern', '{N}')")
+            conn.execute("INSERT OR REPLACE INTO settings(key, value) VALUES ('devis_next', ?)", (str(top + 1),))
+
+
+def number_taken(conn, kind, number, exclude_id=None):
+    """Un numéro est pris s'il existe déjà dans la même série : devis d'un côté, factures et avoirs de l'autre."""
+    return conn.execute(
+        "SELECT 1 FROM documents WHERE number = ? AND (kind = 'devis') = (? = 'devis') AND id IS NOT ?",
+        (number, kind, exclude_id)).fetchone() is not None
+
+
 def init_db():
+    split_numbering()
     with transaction() as conn:
         conn.executescript(SCHEMA)
         conn.executescript(SCHEMA_V2)
@@ -357,6 +414,8 @@ def init_db():
         conn.execute("CREATE INDEX IF NOT EXISTS idx_docs_kind_date ON documents(kind, issue_date)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_pay_date ON payments(date)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_lines_doc ON lines(document_id)")
+        conn.execute("CREATE UNIQUE INDEX IF NOT EXISTS idx_doc_number ON documents((kind = 'devis'), number)")
+        monae_quote_numbers(conn)
 
 
 def get_settings(conn=None):

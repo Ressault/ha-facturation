@@ -259,8 +259,8 @@ def import_invoice(conn, api, inv, client_map, with_pdfs, report, kind_hint=None
         existing = conn.execute("SELECT id, imported, status FROM documents WHERE monae_id = ? AND kind = 'devis'",
                                 (inv.get("id"),)).fetchone()
         if not existing and ref:
-            existing = conn.execute("SELECT id, imported, status FROM documents WHERE number = ? AND kind = 'devis'",
-                                    (f"MONAE-D{ref}",)).fetchone()
+            existing = conn.execute("SELECT id, imported, status FROM documents WHERE number IN (?, ?) "
+                                    "AND kind = 'devis'", (ref, f"MONAE-D{ref}")).fetchone()
     else:
         if ref and not draft:
             existing = conn.execute("SELECT id, imported, status FROM documents WHERE number = ? "
@@ -296,7 +296,7 @@ def import_invoice(conn, api, inv, client_map, with_pdfs, report, kind_hint=None
         status = {0: "en_attente", 1: "accepte", 9: "refuse"}.get(inv.get("quote_status"), "en_attente")
         if inv.get("fully_invoiced"):
             status = "facture"
-        number = f"MONAE-D{ref}" if ref else f"MONAE-D{inv.get('id')}"
+        number = ref if ref and not db.number_taken(conn, "devis", ref) else f"MONAE-D{ref or inv.get('id')}"
         doc_id = conn.execute(
             "INSERT INTO documents(kind, number, status, client_id, issue_date, validity_date, subject, notes, "
             "total_ht, total_tva, total_ttc, imported, client_snapshot, seller_snapshot, payment_terms, penalty_rate, "

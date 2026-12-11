@@ -187,7 +187,7 @@ def import_invoices(conn, header, rows, report):
         issue = parse_date(get(row, m, "date"))
         if not number or not issue:
             continue
-        if conn.execute("SELECT 1 FROM documents WHERE number = ?", (number,)).fetchone():
+        if conn.execute("SELECT 1 FROM documents WHERE number = ? AND kind <> 'devis'", (number,)).fetchone():
             report["skipped"] += 1
             continue
         kind_raw = norm(get(row, m, "kind"))
