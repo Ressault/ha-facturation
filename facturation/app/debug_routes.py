@@ -11,6 +11,31 @@ import superpdp
 
 
 def register(app, conn):
+    @app.route("/api/debug/renumeroter-devis", methods=["POST"])
+    def api_debug_renumber_quotes():
+        """Redonne aux devis indiqués (?ids=1,2,3) les prochains numéros de la série, dans l'ordre des dates."""
+        from flask import request
+        ids = [int(x) for x in (request.args.get("ids") or "").split(",") if x.strip().isdigit()]
+        c = conn()
+        try:
+            rows = c.execute(f"SELECT id, number, issue_date FROM documents WHERE kind='devis' AND id IN "
+                             f"({','.join('?' * len(ids))}) ORDER BY issue_date, id", ids).fetchall() if ids else []
+            done = []
+            for r in rows:
+                new = logic.next_number(c, "devis", r["issue_date"] or date.today().isoformat())
+                c.execute("UPDATE documents SET number=? WHERE id=?", (new, r["id"]))
+                doc, lines = logic.get_doc(c, r["id"])
+                old_pdf = doc.get("pdf_path")
+                logic.render_pdf(c, doc, lines)
+                if old_pdf and os.path.exists(old_pdf) and old_pdf != logic.pdf_path_for(doc):
+                    os.remove(old_pdf)
+                db.log(c, "info", f"Devis {r['number']} renuméroté {new}.")
+                done.append({"id": r["id"], "avant": r["number"], "apres": new})
+            c.commit()
+            return jsonify({"renumerotes": done, "prochain": db.get_settings(c).get("devis_next")})
+        finally:
+            c.close()
+
     @app.route("/api/debug/pdftext/<int:doc_id>")
     def api_debug_pdftext(doc_id):
         """Texte extrait d'un PDF archivé, analyse, et lignes enregistrées (réglage de l'import PDF)."""
