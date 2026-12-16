@@ -924,3 +924,75 @@ def test_v9_sent_backfill(env, tmp_path):
     conn = db.connect()
     assert conn.execute("SELECT sent_at FROM documents WHERE number='900'").fetchone()[0] == "2025-03-01"
     assert conn.execute("SELECT sent_at FROM documents WHERE status='brouillon' AND client_id=99").fetchone()[0] is None
+
+
+class FakeQonto:
+    def __init__(self, txs):
+        self.txs = txs
+
+    def main_account(self):
+        return {"id": "acc"}
+
+    def credits(self, account_id, since):
+        return self.txs
+
+
+def _issue(c, db, cid, number, ttc):
+    fid = new_doc(c, "facture", cid, [{"designation": "Perspective", "quantity": "1", "unit_price": str(ttc / 1.2),
+                                       "vat_rate": "20"}])
+    c.post(f"/documents/{fid}/emettre")
+    conn = db.connect()
+    conn.execute("UPDATE documents SET number=?, total_ttc=? WHERE id=?", (number, ttc, fid))
+    conn.commit(); conn.close()
+    return fid
+
+
+def test_v10_qonto_reconciliation(env):
+    appmod, db, c = env
+    import qonto
+    cid = make_client(c)
+    f465 = _issue(c, db, cid, "465", 2400)
+    f474 = _issue(c, db, cid, "474", 2460)
+    f468 = _issue(c, db, cid, "468", 180)
+    f472 = _issue(c, db, cid, "472", 240)
+    f480 = _issue(c, db, cid, "480", 1000)
+    f490 = _issue(c, db, cid, "490", 777)
+    txs = [
+        {"id": "t1", "amount": 4860, "label": "IMAGES CREATIONS", "reference": "IMAGES CREATIONS 465 ET 474",
+         "settled_at": "2026-12-16T15:14:11.489Z"},
+        {"id": "t2", "amount": 420, "label": "DRIPMOON", "reference": "FACT RESSAULT. A 468-472",
+         "settled_at": "2026-11-10T04:04:13Z"},
+        {"id": "t3", "amount": 400, "label": "X", "reference": "F480 acompte", "settled_at": "2026-12-01T10:00:00Z"},
+        {"id": "t4", "amount": 777, "label": "INCONNU", "reference": "VIR SEPA", "settled_at": "2026-12-02T10:00:00Z"},
+    ]
+    conn = db.connect()
+    db.set_settings({"qonto_login": "x", "qonto_secret_key": "y"}, conn)
+    rep = qonto.sync(conn, FakeQonto(txs))
+    conn.commit()
+    paid = {d["number"]: d["amount"] for d in rep["paid"]}
+    assert paid == {"465": 2400, "474": 2460, "468": 180, "472": 240, "480": 400}, paid
+    st = {r["id"]: r["status"] for r in conn.execute("SELECT id, status FROM documents")}
+    assert st[f465] == st[f474] == st[f468] == st[f472] == "payee" and st[f480] == "partielle" and st[f490] == "emise"
+    p = conn.execute("SELECT * FROM payments WHERE document_id=?", (f465,)).fetchone()
+    assert p["date"] == "2026-12-16" and p["method"] == "virement" and p["reference"] == "IMAGES CREATIONS 465 ET 474"
+    t4 = conn.execute("SELECT * FROM bank_transactions WHERE id='t4'").fetchone()
+    assert t4["status"] == "a_verifier" and t4["suggested_doc_id"] == f490
+    # deuxième passage : rien n'est traité deux fois
+    rep = qonto.sync(conn, FakeQonto(txs))
+    assert rep["read"] == 0 and conn.execute("SELECT COUNT(*) FROM payments").fetchone()[0] == 5
+    conn.commit(); conn.close()
+    assert "Virements reçus" in c.get("/banque").get_data(as_text=True)
+    conn = db.connect()
+    rep = qonto.sync(conn, FakeQonto([{"id": "t5", "amount": 4860, "label": "IMAGES CREATIONS",
+                                       "reference": "IMAGES CREATIONS 465 ET 474", "settled_at": "2026-12-17T10:00:00Z"}]))
+    conn.commit()
+    t5 = conn.execute("SELECT * FROM bank_transactions WHERE id='t5'").fetchone()
+    assert t5["status"] == "rapprochee" and t5["reason"] == "déjà réglée" and rep["paid"] == [] and rep["check"] == 0
+    assert conn.execute("SELECT COUNT(*) FROM payments").fetchone()[0] == 5
+    conn.close()
+    assert "Déjà réglée" in c.get("/banque").get_data(as_text=True)
+    r = c.post("/banque/t4/rapprocher", data={"doc_id": str(f490)})
+    assert r.status_code == 302
+    conn = db.connect()
+    assert conn.execute("SELECT status FROM documents WHERE id=?", (f490,)).fetchone()[0] == "payee"
+    assert conn.execute("SELECT status FROM bank_transactions WHERE id='t4'").fetchone()[0] == "rapprochee"

@@ -3,6 +3,7 @@ import csv
 import io
 import json
 import os
+import re
 import threading
 import time
 import zipfile
@@ -20,6 +21,7 @@ import importer
 import logic
 import monae
 import pdfimport
+import qonto
 import stats
 import superpdp
 from calc import NATURES, PAYMENT_TERMS, d, money
@@ -1790,12 +1792,120 @@ def nightly_snapshot():
 
 
 def background_sync():
+    n = 0
     while True:
-        time.sleep(1800)
+        time.sleep(900)
+        n += 1
         try:
-            run_sync()
+            qonto_sync()
         except Exception:  # noqa: BLE001
             pass
+        if n % 2 == 0:
+            try:
+                run_sync()
+            except Exception:  # noqa: BLE001
+                pass
+
+
+def qonto_sync():
+    """Toutes les 15 min : virements Qonto reçus → règlements des factures."""
+    c = conn()
+    try:
+        if not qonto.configured(db.get_settings(c)):
+            return None
+        try:
+            rep = qonto.sync(c)
+        except qonto.QontoError as e:
+            db.set_settings({"qonto_error": str(e)}, c)
+            c.commit()
+            raise
+        c.commit()
+        if rep.get("touched") and logic.pdp_configured(c):
+            for did in rep["touched"]:
+                try:
+                    logic.report_payments(c, did)
+                except superpdp.PDPError:
+                    pass
+            c.commit()
+        return rep
+    finally:
+        c.close()
+
+
+@app.route("/banque", methods=["GET", "POST"])
+def banque():
+    c = conn()
+    try:
+        if request.method == "POST":
+            f = request.form
+            vals = {"qonto_login": (f.get("qonto_login") or "").strip()}
+            if f.get("qonto_secret_key"):
+                vals["qonto_secret_key"] = f["qonto_secret_key"].strip()
+            if re.match(r"^\d{4}-\d{2}-\d{2}$", f.get("qonto_since") or ""):
+                vals["qonto_since"] = f["qonto_since"]
+            db.set_settings(vals, c)
+            c.commit()
+            flash("Connexion Qonto enregistrée.", "ok")
+            return redirect(url_for("banque"))
+        s = db.get_settings(c)
+        rows = [dict(r) for r in c.execute("SELECT * FROM bank_transactions ORDER BY settled_at DESC LIMIT 200")]
+        for r in rows:
+            r["matched"] = json.loads(r["matched"]) if r["matched"] else []
+            if r["suggested_doc_id"]:
+                d = c.execute("SELECT d.id, d.number, d.total_ttc, cl.name AS client_name FROM documents d LEFT JOIN "
+                              "clients cl ON cl.id=d.client_id WHERE d.id=?", (r["suggested_doc_id"],)).fetchone()
+                r["suggested"] = dict(d) if d else None
+        opens = [dict(r) for r in c.execute(
+            "SELECT d.id, d.number, d.total_ttc, cl.name AS client_name FROM documents d LEFT JOIN clients cl ON "
+            "cl.id=d.client_id WHERE d.kind='facture' AND d.status IN ('emise','partielle') ORDER BY d.issue_date")]
+        return render_template("banque.html", s=s, rows=rows, opens=opens, configured=qonto.configured(s))
+    finally:
+        c.close()
+
+
+@app.route("/banque/synchroniser", methods=["POST"])
+def banque_sync():
+    try:
+        rep = qonto_sync()
+    except qonto.QontoError as e:
+        flash(str(e), "error")
+        return redirect(url_for("banque"))
+    if rep is None:
+        flash("Renseignez d'abord la connexion Qonto.", "error")
+    else:
+        paid = rep["paid"]
+        flash((f"{len(paid)} facture(s) réglée(s) : " + ", ".join(d["number"] for d in paid) + ". ") if paid else
+              "Aucune nouvelle facture réglée. " + (f"{rep['check']} virement(s) à vérifier." if rep["check"] else ""),
+              "ok")
+    return redirect(url_for("banque"))
+
+
+@app.route("/banque/<tx_id>/rapprocher", methods=["POST"])
+def banque_match(tx_id):
+    ids = [int(x) for x in request.form.getlist("doc_id") if x.isdigit()]
+    with db.transaction() as c:
+        done = qonto.confirm(c, tx_id, ids)
+    c = conn()
+    try:
+        if logic.pdp_configured(c):
+            for d in done:
+                try:
+                    logic.report_payments(c, d["id"])
+                except superpdp.PDPError:
+                    pass
+            c.commit()
+    finally:
+        c.close()
+    flash("Règlement enregistré : " + ", ".join(f"facture {d['number']}" for d in done) + ".", "ok")
+    return redirect(url_for("banque"))
+
+
+@app.route("/banque/<tx_id>/ignorer", methods=["POST"])
+def banque_ignore(tx_id):
+    with db.transaction() as c:
+        c.execute("UPDATE bank_transactions SET status=? WHERE id=? AND status<>'rapprochee'",
+                  ("a_verifier" if request.form.get("annuler") else "ignoree", tx_id))
+    return redirect(url_for("banque"))
 
 
 def main():

@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+{% block content %}
+<div class="head"><h1>Virements reçus</h1><span class="spacer"></span>
+  {% if configured %}<form method="post" action="{{ url_for('banque_sync') }}"><button class="primary">Synchroniser maintenant</button></form>{% endif %}
+</div>
+
+{% if configured %}
+<div class="card tight"><div class="summary">
+  <div>Compte<b>Qonto</b></div>
+  <div>Dernière lecture<b>{{ s.qonto_last_sync or '—' }}</b></div>
+  <div>Rapprochés<b>{{ rows|selectattr('status', 'equalto', 'rapprochee')|list|length }}</b></div>
+  <div>À vérifier<b style="color:var(--orange)">{{ rows|selectattr('status', 'equalto', 'a_verifier')|list|length }}</b></div>
+</div>
+{% if s.qonto_error %}<div class="flash error small" style="margin:0 var(--s5) var(--s4)">{{ s.qonto_error }}</div>{% endif %}
+</div>
+<p class="small muted">Toutes les 15 minutes, l'appli lit les virements reçus sur Qonto. Quand la référence cite des numéros de factures (« IMAGES CREATIONS 465 ET 474 ») et que le montant correspond à ce qui reste à payer, chaque facture est réglée automatiquement : date du virement, mode « virement » et référence du virement. Sinon, le virement apparaît ici « à vérifier ».</p>
+
+<div class="card tight">
+  <table class="list">
+    <tr><th>Date</th><th>Émetteur · référence</th><th class="n">Montant</th><th>Résultat</th></tr>
+    {% for r in rows %}
+    <tr class="{{ 'late' if r.status == 'a_verifier' }} {{ 'dim' if r.status == 'ignoree' }}">
+      <td>{{ r.settled_at[:10]|date }}</td>
+      <td><div class="t">{{ r.label or '—' }}</div><div class="st">{{ r.reference or '' }}</div></td>
+      <td class="n t">{{ r.amount|money }}</td>
+      <td>
+        {% if r.status == 'rapprochee' %}
+          {% if r.reason == 'déjà réglée' %}<span class="muted small">Déjà réglée :</span>
+            {% for m in r.matched %}<a class="pill" href="{{ url_for('doc_view', doc_id=m.id) }}">Facture {{ m.number }}</a> {% endfor %}
+          {% else %}
+          {% for m in r.matched %}<a class="pill green" href="{{ url_for('doc_view', doc_id=m.id) }}">Facture {{ m.number }} · {{ m.amount|money }}</a> {% endfor %}
+          {% endif %}
+          {% if r.reason == 'règlement partiel' %}<span class="pill amber">Partiel</span>{% endif %}
+        {% elif r.status == 'ignoree' %}
+          <span class="muted small">Ignoré</span>
+          <form method="post" action="{{ url_for('banque_ignore', tx_id=r.id) }}" style="display:inline"><input type="hidden" name="annuler" value="1"><button class="btn small">Rétablir</button></form>
+        {% else %}
+          <form method="post" action="{{ url_for('banque_match', tx_id=r.id) }}" class="match">
+            <details class="pick"><summary class="btn small">Choisir les factures…</summary>
+              <div class="pick-list">{% for d in opens %}<label><input type="checkbox" name="doc_id" value="{{ d.id }}" {{ 'checked' if r.suggested and r.suggested.id == d.id }}>
+                Facture {{ d.number }} · {{ d.client_name }} · {{ d.total_ttc|money }}</label>{% else %}<span class="muted small">Aucune facture en attente de paiement.</span>{% endfor %}</div>
+            </details>
+            <button class="btn small primary">Régler</button>
+          </form>
+          <form method="post" action="{{ url_for('banque_ignore', tx_id=r.id) }}" style="display:inline"><button class="btn small">Ignorer</button></form>
+          {% if r.suggested %}<div class="tiny muted">Proposition : seule facture ouverte de ce montant.</div>{% endif %}
+        {% endif %}
+      </td>
+    </tr>
+    {% else %}
+    <tr><td colspan="4" class="muted small">Aucun virement lu pour l'instant. Cliquez sur « Synchroniser maintenant ».</td></tr>
+    {% endfor %}
+  </table>
+</div>
+{% endif %}
+
+<form method="post" class="card" autocomplete="off">
+  <h2>Connexion Qonto</h2>
+  <p class="small">Dans Qonto : <b>Paramètres → Intégrations et partenaires → Clé API</b>. Copiez l'<b>identifiant</b> et la <b>clé secrète</b> ici. Ils restent sur votre Raspberry ; l'appli ne fait que lire vos virements reçus, elle n'émet aucun paiement.</p>
+  <div class="filters">
+    <div class="grow"><label>Identifiant</label><input name="qonto_login" value="{{ s.qonto_login or '' }}" autocomplete="off" spellcheck="false"></div>
+    <div class="grow"><label>Clé secrète</label><input name="qonto_secret_key" type="password" autocomplete="new-password"
+      placeholder="{{ '•••••••• (enregistrée — laissez vide pour la garder)' if s.qonto_secret_key else '' }}"></div>
+    <div><label>Lire les virements depuis le</label><input type="date" name="qonto_since" value="{{ s.qonto_since or '' }}"></div>
+  </div>
+  <button class="primary" style="margin-top:var(--s4)">Enregistrer</button>
+</form>
+<style>
+form.match { display: inline-flex; gap: var(--s2); align-items: flex-start; flex-wrap: wrap; }
+.pick summary { list-style: none; cursor: pointer; } .pick summary::-webkit-details-marker { display: none; }
+.pick-list { max-height: 220px; overflow: auto; margin-top: var(--s2); padding: var(--s2) var(--s3); border-radius: var(--r);
+  box-shadow: 0 0 0 .5px var(--line-strong); background: var(--card); }
+.pick-list label { display: flex; gap: var(--s2); align-items: center; margin: 4px 0; font: var(--t-foot); white-space: nowrap; }
+.pick-list input { width: auto; }
+</style>
+{% endblock %}

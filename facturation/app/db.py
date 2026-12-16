@@ -77,6 +77,20 @@ CREATE TABLE IF NOT EXISTS lines (
     vat_rate REAL NOT NULL DEFAULT 20
 );
 
+CREATE TABLE IF NOT EXISTS bank_transactions (
+    id TEXT PRIMARY KEY,                        -- identifiant Qonto du virement
+    settled_at TEXT,
+    amount REAL NOT NULL,
+    label TEXT,
+    reference TEXT,
+    counterparty TEXT,
+    status TEXT NOT NULL,                       -- rapprochee | a_verifier | ignoree
+    reason TEXT,
+    matched TEXT,                               -- JSON : factures réglées
+    suggested_doc_id INTEGER,
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP
+);
+
 CREATE TABLE IF NOT EXISTS payments (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     document_id INTEGER NOT NULL REFERENCES documents(id) ON DELETE CASCADE,

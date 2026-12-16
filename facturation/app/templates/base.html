@@ -29,7 +29,7 @@
         <a href="{{ url_for('ventilation_achats') }}">Ventilation des achats</a>
       </div>
     </div>
-    <div class="item {{ 'on' if ep in ('documents','doc_view','doc_edit','doc_new','clients','client_form','services_page','devis_import') }}">
+    <div class="item {{ 'on' if ep in ('documents','doc_view','doc_edit','doc_new','clients','client_form','services_page','devis_import','banque') }}">
       <span>Ventes<span class="chev">▼</span></span>
       <div class="drop">
         <a href="{{ url_for('documents', kind='facture') }}">Factures</a>
@@ -37,6 +37,7 @@
         <a href="{{ url_for('documents', kind='devis') }}">Devis</a>
         <a href="{{ url_for('documents', kind='facture', statut='avoirs') }}">Avoirs</a>
         <a href="{{ url_for('devis_import') }}">Importer des devis <small>PDF</small></a>
+        <hr><a href="{{ url_for('banque') }}">Virements reçus <small>Qonto</small></a>
         <hr><a href="{{ url_for('clients') }}">Clients</a>
         <a href="{{ url_for('services_page') }}">Prestations <small>prix et détails</small></a>
       </div>
