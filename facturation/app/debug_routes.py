@@ -18,9 +18,16 @@ def register(app, conn):
         import qonto
         a = request.args
         tx = {"id": a["id"], "amount": float(a["amount"]), "settled_at": a.get("settled_at", ""),
-              "label": a.get("label"), "reference": a.get("reference")}
+              "label": a.get("label"), "reference": a.get("reference"), "transaction_id": a.get("transaction_id")}
         c = conn()
         try:
+            if a.get("transaction_id") and c.execute("SELECT 1 FROM bank_transactions WHERE id=?", (a["id"],)).fetchone():
+                # virement déjà rapproché : on remplace la référence des règlements par l'identifiant Qonto
+                n = c.execute("UPDATE payments SET reference=? WHERE reference=? AND date=?",
+                              (a["transaction_id"], a.get("reference"), a.get("settled_at", "")[:10])).rowcount
+                c.execute("UPDATE bank_transactions SET qonto_ref=? WHERE id=?", (a["transaction_id"], a["id"]))
+                c.commit()
+                return jsonify({"references_corrigees": n})
             rep = qonto.sync(c, qonto._Static([tx]))
             c.commit()
             return jsonify(rep)

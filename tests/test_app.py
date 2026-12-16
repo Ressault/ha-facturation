@@ -959,7 +959,7 @@ def test_v10_qonto_reconciliation(env):
     f490 = _issue(c, db, cid, "490", 777)
     txs = [
         {"id": "t1", "amount": 4860, "label": "IMAGES CREATIONS", "reference": "IMAGES CREATIONS 465 ET 474",
-         "settled_at": "2026-12-16T15:14:11.489Z"},
+         "settled_at": "2026-12-16T15:14:11.489Z", "transaction_id": "ei-ressault-antonin-6230-1-transaction-01a27f6b"},
         {"id": "t2", "amount": 420, "label": "DRIPMOON", "reference": "FACT RESSAULT. A 468-472",
          "settled_at": "2026-11-10T04:04:13Z"},
         {"id": "t3", "amount": 400, "label": "X", "reference": "F480 acompte", "settled_at": "2026-12-01T10:00:00Z"},
@@ -974,7 +974,7 @@ def test_v10_qonto_reconciliation(env):
     st = {r["id"]: r["status"] for r in conn.execute("SELECT id, status FROM documents")}
     assert st[f465] == st[f474] == st[f468] == st[f472] == "payee" and st[f480] == "partielle" and st[f490] == "emise"
     p = conn.execute("SELECT * FROM payments WHERE document_id=?", (f465,)).fetchone()
-    assert p["date"] == "2026-12-16" and p["method"] == "virement" and p["reference"] == "IMAGES CREATIONS 465 ET 474"
+    assert p["date"] == "2026-12-16" and p["method"] == "virement" and p["reference"] == "ei-ressault-antonin-6230-1-transaction-01a27f6b"
     t4 = conn.execute("SELECT * FROM bank_transactions WHERE id='t4'").fetchone()
     assert t4["status"] == "a_verifier" and t4["suggested_doc_id"] == f490
     # deuxième passage : rien n'est traité deux fois

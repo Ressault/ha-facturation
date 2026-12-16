@@ -236,6 +236,7 @@ CREATE TABLE IF NOT EXISTS tasks_done (
 """
 
 MIGRATIONS = [
+    ("bank_transactions", "qonto_ref", "TEXT"),       # identifiant Qonto affiché (référence du paiement)
     ("documents", "sent_at", "TEXT"),                 # date d'envoi au client (case « Envoyée »)
     ("lines", "kind", "TEXT NOT NULL DEFAULT 'item'"),
     ("lines", "nature", "TEXT"),

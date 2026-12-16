@@ -146,7 +146,9 @@ def suggestion(conn, tx):
 
 def apply(conn, tx, pairs):
     day = (tx.get("settled_at") or tx.get("emitted_at") or date.today().isoformat())[:10]
-    ref = (tx.get("reference") or tx.get("label") or "").strip()
+    # référence du paiement = identifiant de la transaction Qonto (« ei-ressault-antonin-…-transaction-… »),
+    # celui affiché dans Qonto ; à défaut, le motif du virement
+    ref = (tx.get("transaction_id") or tx.get("reference") or tx.get("label") or "").strip()
     done = []
     for inv, amt in pairs:
         logic.add_payment(conn, inv["id"], day, amt, "virement", ref)
@@ -194,10 +196,10 @@ def sync(conn, api=None):
             report["check"] += 1
         conn.execute(
             "INSERT INTO bank_transactions(id, settled_at, amount, label, reference, counterparty, status, reason, "
-            "matched, suggested_doc_id) VALUES (?,?,?,?,?,?,?,?,?,?)",
+            "matched, suggested_doc_id, qonto_ref) VALUES (?,?,?,?,?,?,?,?,?,?,?)",
             (tx["id"], (tx.get("settled_at") or "")[:19], float(tx["amount"]), tx.get("label"), tx.get("reference"),
              ((tx.get("income") or {}).get("counterparty_account_number")), status, reason,
-             json.dumps(done) if done else None, sugg))
+             json.dumps(done) if done else None, sugg, tx.get("transaction_id")))
         if reason == "déjà réglée":
             done = []
     db.set_settings({"qonto_last_sync": datetime.now().strftime("%d/%m/%Y à %H:%M"), "qonto_error": ""}, conn)
@@ -226,7 +228,8 @@ def confirm(conn, tx_id, doc_ids):
             left -= amt
     if not pairs:
         raise logic.BusinessError("Aucune facture à régler avec ce virement.")
-    tx = {"settled_at": t["settled_at"], "reference": t["reference"], "label": t["label"]}
+    tx = {"settled_at": t["settled_at"], "reference": t["reference"], "label": t["label"],
+          "transaction_id": t["qonto_ref"]}
     done = apply(conn, tx, pairs)
     conn.execute("UPDATE bank_transactions SET status='rapprochee', reason='manuel', matched=? WHERE id=?",
                  (json.dumps(done), tx_id))
