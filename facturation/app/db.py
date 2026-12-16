@@ -222,6 +222,7 @@ CREATE TABLE IF NOT EXISTS tasks_done (
 """
 
 MIGRATIONS = [
+    ("documents", "sent_at", "TEXT"),                 # date d'envoi au client (case « Envoyée »)
     ("lines", "kind", "TEXT NOT NULL DEFAULT 'item'"),
     ("lines", "nature", "TEXT"),
     ("documents", "payment_terms", "TEXT"),
@@ -411,6 +412,11 @@ def init_db():
         for k, v in DEFAULT_SETTINGS.items():
             conn.execute("INSERT OR IGNORE INTO settings(key, value) VALUES (?, ?)", (k, v))
         update_mentions(conn)
+        if not conn.execute("SELECT 1 FROM settings WHERE key = 'sent_backfill_done'").fetchone():
+            # à la mise en place de la case « Envoyée » : toutes les factures et avoirs déjà émis sont envoyés
+            conn.execute("UPDATE documents SET sent_at = COALESCE(issue_date, date('now')) WHERE kind IN "
+                         "('facture', 'avoir') AND status <> 'brouillon' AND number IS NOT NULL AND sent_at IS NULL")
+            conn.execute("INSERT INTO settings(key, value) VALUES ('sent_backfill_done', '1')")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_docs_kind_date ON documents(kind, issue_date)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_pay_date ON payments(date)")
         conn.execute("CREATE INDEX IF NOT EXISTS idx_lines_doc ON lines(document_id)")

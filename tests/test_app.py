@@ -890,3 +890,37 @@ def test_v9_quote_numbering_own_series(env, tmp_path):
         db.init_db()  # sans effet la deuxième fois
     finally:
         db.DB_PATH = keep
+
+
+def test_v9_sent_checkbox(env):
+    appmod, db, c = env
+    cid = make_client(c)
+    fid = new_doc(c, "facture", cid, [{"designation": "Perspective", "quantity": "1", "unit_price": "500", "vat_rate": "20"}])
+    c.post(f"/documents/{fid}/emettre")
+    did = new_doc(c, "facture", cid, [{"designation": "Brouillon", "quantity": "1", "unit_price": "100", "vat_rate": "20"}])
+    conn = db.connect()
+    # la reprise coche ce qui existait ; une facture émise ensuite part non cochée
+    assert conn.execute("SELECT sent_at FROM documents WHERE id=?", (fid,)).fetchone()[0] is None
+    html = c.get("/documents?kind=facture&statut=non_envoyees&periode=tout").get_data(as_text=True)
+    assert 'class="sent"' in html and f'data-id="{fid}"' in html
+    r = c.post(f"/documents/{fid}/envoyee", data={"on": "1"}, headers={"X-Requested-With": "fetch"})
+    assert r.get_json() == {"ok": True, "on": True}
+    assert conn.execute("SELECT sent_at FROM documents WHERE id=?", (fid,)).fetchone()[0] == date.today().isoformat()
+    assert f'data-id="{fid}"' not in c.get("/documents?kind=facture&statut=non_envoyees&periode=tout").get_data(as_text=True)
+    assert c.post(f"/documents/{did}/envoyee", data={"on": "1"}).status_code == 400  # brouillon
+    c.post(f"/documents/{fid}/envoyee", data={"on": "0"})
+    assert conn.execute("SELECT sent_at FROM documents WHERE id=?", (fid,)).fetchone()[0] is None
+
+
+def test_v9_sent_backfill(env, tmp_path):
+    appmod, db, c = env
+    conn = db.connect()
+    conn.execute("INSERT INTO clients(id, kind, name) VALUES (99, 'pro', 'Y')")
+    conn.execute("INSERT INTO documents(kind, number, status, client_id, issue_date) VALUES ('facture','900','payee',99,'2025-03-01')")
+    conn.execute("INSERT INTO documents(kind, status, client_id) VALUES ('facture','brouillon',99)")
+    conn.execute("DELETE FROM settings WHERE key='sent_backfill_done'")
+    conn.commit(); conn.close()
+    db.init_db()
+    conn = db.connect()
+    assert conn.execute("SELECT sent_at FROM documents WHERE number='900'").fetchone()[0] == "2025-03-01"
+    assert conn.execute("SELECT sent_at FROM documents WHERE status='brouillon' AND client_id=99").fetchone()[0] is None

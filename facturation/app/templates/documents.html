@@ -22,7 +22,7 @@
         {% for v, l in [('', 'Tous'), ('en_attente', 'En attente'), ('accepte', 'Acceptés'), ('refuse', 'Refusés'), ('facture', 'Facturés')] %}
         <option value="{{ v }}" {{ 'selected' if f.statut == v }}>{{ l }}</option>{% endfor %}
       {% else %}
-        {% for v, l in [('', 'Tout'), ('non_payees', 'Non payées'), ('echues', 'Échues / à relancer'), ('payees', 'Payées'), ('brouillons', 'Brouillons'), ('avoirs', 'Avoirs'), ('annulees', 'Annulées')] %}
+        {% for v, l in [('', 'Tout'), ('non_payees', 'Non payées'), ('echues', 'Échues / à relancer'), ('payees', 'Payées'), ('non_envoyees', 'Non envoyées'), ('brouillons', 'Brouillons'), ('avoirs', 'Avoirs'), ('annulees', 'Annulées')] %}
         <option value="{{ v }}" {{ 'selected' if f.statut == v }}>{{ l }}</option>{% endfor %}
       {% endif %}
     </select></div>
@@ -60,7 +60,7 @@
   {% if not is_devis %}<div class="legend-rows"><span><i style="background:var(--green)"></i>Brouillon</span><span><i style="background:var(--orange)"></i>En retard</span></div>{% endif %}
   <table class="list">
     <tr><th>N°</th><th class="hide-m">Date</th><th>Client · objet</th><th class="n hide-m">HT</th><th class="n">TTC</th>
-      <th class="hide-m">{{ 'Validité' if is_devis else 'Échéance' }}</th><th class="n">{{ 'Statut' if is_devis else 'Payé' }}</th></tr>
+      <th class="hide-m">{{ 'Validité' if is_devis else 'Échéance' }}</th>{% if not is_devis %}<th class="c" title="Facture envoyée au client">Envoyée</th>{% endif %}<th class="n">{{ 'Statut' if is_devis else 'Payé' }}</th></tr>
     {% for x in docs %}
     <tr class="click {{ 'draft' if x.status == 'brouillon' }} {{ 'late' if x.late }} {{ 'dim' if x.status == 'annulee' }}"
         data-href="{{ url_for('doc_edit', doc_id=x.id) if x.status == 'brouillon' else url_for('doc_view', doc_id=x.id) }}">
@@ -72,6 +72,9 @@
       <td class="n hide-m {{ 'neg' if x.sign < 0 }}">{{ (x.sign * x.total_ht)|money }}</td>
       <td class="n t {{ 'neg' if x.sign < 0 }}">{{ (x.sign * x.total_ttc)|money }}</td>
       <td class="hide-m">{{ (x.validity_date if is_devis else x.due_date)|date }}</td>
+      {% if not is_devis %}<td class="c">{% if x.status != 'brouillon' %}<input type="checkbox" class="sent" data-id="{{ x.id }}"
+        {{ 'checked' if x.sent_at }} title="{{ 'Envoyée le ' ~ (x.sent_at|date) if x.sent_at else 'Pas encore envoyée' }}"
+        aria-label="Facture {{ x.number }} envoyée au client">{% endif %}</td>{% endif %}
       <td class="n">
         {% if is_devis or x.status in ('brouillon', 'annulee') %}<span class="pill {{ STATUS[x.status][1] }}">{{ STATUS[x.status][0] }}</span>
         {% elif x.status == 'payee' or x.status == 'rembourse' %}{{ x.paid_on|date }}
@@ -83,6 +86,21 @@
     {% endfor %}
   </table>
   {% else %}<div class="empty"><div class="big">🗂</div>Aucun document pour ces critères.</div>{% endif %}
+<style>
+.list th.c, .list td.c { text-align: center; width: 72px; }
+input.sent { width: 18px; height: 18px; margin: 0; accent-color: var(--green); cursor: pointer; vertical-align: middle; }
+</style>
+<script>
+document.querySelectorAll('input.sent').forEach(cb => cb.addEventListener('change', async () => {
+  const fd = new FormData(); fd.append('on', cb.checked ? '1' : '0');
+  try {
+    const r = await fetch({{ url_for('doc_sent', doc_id=0)|tojson }}.replace('/0/', '/' + cb.dataset.id + '/'),
+                          {method: 'POST', body: fd, headers: {'X-Requested-With': 'fetch'}});
+    if (!r.ok) throw new Error();
+    cb.title = cb.checked ? 'Envoyée aujourd’hui' : 'Pas encore envoyée';
+  } catch (e) { cb.checked = !cb.checked; alert('Impossible d’enregistrer, réessayez.'); }
+}));
+</script>
 </div>
 {% endblock %}
 {% block scripts %}

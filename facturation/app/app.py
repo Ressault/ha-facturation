@@ -524,6 +524,8 @@ def query_documents(c, kind, f):
     elif st == "echues":
         sql += " AND d.kind='facture' AND d.status IN ('emise','partielle') AND d.due_date < ?"
         args.append(today)
+    elif st == "non_envoyees":
+        sql += " AND d.kind IN ('facture','avoir') AND d.status <> 'brouillon' AND d.sent_at IS NULL"
     elif st == "avoirs":
         sql += " AND d.kind='avoir'"
     elif st == "annulees":
@@ -899,6 +901,20 @@ def _duplicate(c, doc_id, target):
         n = logic.next_number(c, "devis", date.today().isoformat())
         c.execute("UPDATE documents SET number=?, status='en_attente', source_devis_id=NULL WHERE id=?", (n, new_id))
     return new_id, kind
+
+
+@app.route("/documents/<int:doc_id>/envoyee", methods=["POST"])
+def doc_sent(doc_id):
+    """Case « Envoyée » : coche ou décoche l'envoi de la facture au client."""
+    on = request.form.get("on") == "1"
+    with db.transaction() as c:
+        doc = c.execute("SELECT kind, status FROM documents WHERE id=?", (doc_id,)).fetchone()
+        if not doc or doc["kind"] not in ("facture", "avoir") or doc["status"] == "brouillon":
+            abort(400)
+        c.execute("UPDATE documents SET sent_at=? WHERE id=?", (date.today().isoformat() if on else None, doc_id))
+    if request.headers.get("X-Requested-With") == "fetch":
+        return jsonify({"ok": True, "on": on})
+    return redirect(request.referrer or url_for("doc_view", doc_id=doc_id))
 
 
 @app.route("/documents/<int:doc_id>/statut-devis", methods=["POST"])
