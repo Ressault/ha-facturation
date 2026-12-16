@@ -11,6 +11,22 @@ import superpdp
 
 
 def register(app, conn):
+    @app.route("/api/debug/qonto-virement", methods=["POST"])
+    def api_debug_qonto_tx():
+        """Rapproche un virement Qonto donné en paramètres (id, amount, settled_at, label, reference)."""
+        from flask import request
+        import qonto
+        a = request.args
+        tx = {"id": a["id"], "amount": float(a["amount"]), "settled_at": a.get("settled_at", ""),
+              "label": a.get("label"), "reference": a.get("reference")}
+        c = conn()
+        try:
+            rep = qonto.sync(c, qonto._Static([tx]))
+            c.commit()
+            return jsonify(rep)
+        finally:
+            c.close()
+
     @app.route("/api/debug/renumeroter-devis", methods=["POST"])
     def api_debug_renumber_quotes():
         """Redonne aux devis indiqués (?ids=1,2,3) les prochains numéros de la série, dans l'ordre des dates."""

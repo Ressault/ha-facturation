@@ -154,10 +154,22 @@ def apply(conn, tx, pairs):
     return done
 
 
+class _Static:
+    """Source de virements déjà connus (saisie ponctuelle à partir des données Qonto)."""
+    def __init__(self, txs):
+        self.txs = txs
+
+    def main_account(self):
+        return {"id": "static"}
+
+    def credits(self, account_id, since):
+        return self.txs
+
+
 def sync(conn, api=None):
     """Lit les nouveaux virements reçus et règle les factures. Renvoie un petit compte rendu."""
     s = db.get_settings(conn)
-    if not configured(s):
+    if api is None and not configured(s):
         return {"skipped": "Qonto non configuré"}
     api = api or Api(s["qonto_login"], s["qonto_secret_key"])
     acc = api.main_account()
