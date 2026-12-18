@@ -73,7 +73,7 @@
     {% endif %}
   </div>
 
-  <table class="boxed">
+  <table class="boxed doc-lines">
     <thead><tr><th class="n" style="width:56px">Qté</th><th>Libellé</th><th class="n hide-m" style="width:72px">TVA</th><th class="n" style="width:110px">PU HT</th>
       <th class="n" style="width:115px">Tot. HT</th><th class="n hide-m" style="width:105px">Tot. TVA</th><th class="n" style="width:120px">Tot. TTC</th></tr></thead>
     <tbody>
@@ -81,11 +81,11 @@
       {% set k = ln.kind or 'item' %}
       {% if k == 'item' %}
       {% set lht = ln.quantity * ln.unit_price %}{% set ltva = lht * (ln.vat_rate or 0) / 100 %}
-      <tr class="{{ 'is-option' if ln.optional }}"><td class="n">{{ ln.quantity|qty }}{% if ln.unit and ln.unit != 'u' %} <span class="muted small">{{ ln.unit }}</span>{% endif %}</td>
-        <td><span style="white-space:pre-line">{{ ln.designation }}</span>{% if ln.optional %} <span class="pill blue">Option</span>{% endif %}{% if ln.description %}<div class="desc-ro">{{ ln.description }}</div>{% endif %}
+      <tr class="li {{ 'is-option' if ln.optional }}"><td class="n c-qty" data-pu="{{ ln.unit_price|money }}">{{ ln.quantity|qty }}{% if ln.unit and ln.unit != 'u' %} <span class="muted small">{{ ln.unit }}</span>{% endif %}</td>
+        <td class="c-lib"><span style="white-space:pre-line">{{ ln.designation }}</span>{% if ln.optional %} <span class="pill blue">Option</span>{% endif %}{% if ln.description %}<div class="desc-ro">{{ ln.description }}</div>{% endif %}
           {% if ln.nature and ln.nature != settings.default_nature %}<span class="pill grey" style="margin-top:3px">{{ {'bnc': 'BNC', 'bic': 'BIC', 'vente': 'Vente', 'debours': 'Débours'}[ln.nature] }}</span>{% endif %}</td>
-        <td class="n hide-m">{{ ln.vat_rate|rate }}</td><td class="n">{{ ln.unit_price|money }}</td>
-        <td class="n">{{ lht|money }}</td><td class="n hide-m">{{ ltva|money }}</td><td class="n">{{ (lht + ltva)|money }}</td></tr>
+        <td class="n hide-m">{{ ln.vat_rate|rate }}</td><td class="n c-pu">{{ ln.unit_price|money }}</td>
+        <td class="n c-ht">{{ lht|money }}</td><td class="n hide-m">{{ ltva|money }}</td><td class="n c-ttc">{{ (lht + ltva)|money }}</td></tr>
       {% elif k == 'title' %}<tr class="k-title"><td></td><td colspan="6" style="white-space:pre-line">{{ ln.designation }}</td></tr>
       {% elif k == 'comment' %}<tr class="k-comment"><td></td><td colspan="6" style="white-space:pre-line">{{ ln.designation }}</td></tr>
       {% elif k == 'subtotal' %}<tr class="k-subtotal"><td></td><td colspan="3" class="n">{{ ln.designation }}</td><td class="n">{{ ln.subtotal|money }}</td><td class="hide-m"></td><td></td></tr>
@@ -116,16 +116,16 @@
     <span class="spacer"></span>
     {% if is_inv %}<span class="small muted" style="text-transform:none; letter-spacing:0; font-weight:500">Encaissé {{ paid|money }}{% if credited %} · avoirs {{ credited|money }}{% endif %}</span>{% endif %}</div>
   {% if payments %}
-  <table class="boxed" style="margin-bottom:14px">
+  <table class="boxed pay-list" style="margin-bottom:14px">
     <thead><tr><th style="width:110px">Date</th><th style="width:130px">Mode</th><th>Réf. du paiement</th><th class="n" style="width:120px">Montant</th><th style="width:50px"></th></tr></thead>
     <tbody>
     {% for p in payments %}
-    <tr><td>{{ p.date|date }}</td><td>{{ (p.method or '—')|capitalize }}</td>
-      <td class="small">{{ p.reference or '' }}
+    <tr><td class="p-date">{{ p.date|date }}</td><td class="p-mode">{{ (p.method or '—')|capitalize }}</td>
+      <td class="small p-ref">{{ p.reference or '' }}
         {% if p.pdp_reported and 'MonAE' not in (p.method or '') and p.method != 'historique' %}<span class="pill green" title="Transmis à la plateforme agréée">transmis</span>{% endif %}
         {% if p.pdp_error %}<span class="pill red" title="{{ p.pdp_error }}">non transmis</span>{% endif %}</td>
-      <td class="n t">{{ p.amount|money }}</td>
-      <td class="center">{% if not p.pdp_reported %}<form method="post" action="{{ url_for('payment_delete', payment_id=p.id) }}" data-confirm="Supprimer cet encaissement ?"><button class="small ghost" title="Supprimer" style="color:var(--red)">✕</button></form>{% endif %}</td></tr>
+      <td class="n t p-amt">{{ p.amount|money }}</td>
+      <td class="center p-del">{% if not p.pdp_reported %}<form method="post" action="{{ url_for('payment_delete', payment_id=p.id) }}" data-confirm="Supprimer cet encaissement ?"><button class="small ghost" title="Supprimer" style="color:var(--red)">✕</button></form>{% endif %}</td></tr>
     {% endfor %}
     </tbody>
   </table>

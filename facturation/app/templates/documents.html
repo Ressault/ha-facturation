@@ -10,7 +10,7 @@
 
 <form class="card" method="get">
   <input type="hidden" name="kind" value="{{ kind }}">
-  <div class="filters">
+  <div class="filters" data-collapse>
     <div><label>Société</label><div class="combo-wrap">
       {% set cur = companies|selectattr('id', 'equalto', (f.client|int if f.client else -1))|first %}
       <input id="co-input" value="{{ cur.name if cur else '' }}" placeholder="Tapez quelques lettres…">
@@ -60,7 +60,7 @@
   {% if not is_devis %}<div class="legend-rows"><span><i style="background:var(--green)"></i>Brouillon</span><span><i style="background:var(--orange)"></i>En retard</span></div>{% endif %}
   <table class="list">
     <tr><th>N°</th><th class="hide-m">Date</th><th>Client · objet</th><th class="n hide-m">HT</th><th class="n">TTC</th>
-      <th class="hide-m">{{ 'Validité' if is_devis else 'Échéance' }}</th>{% if not is_devis %}<th class="c" title="Facture envoyée au client">Envoyée</th>{% endif %}<th class="n">{{ 'Statut' if is_devis else 'Payé' }}</th></tr>
+      <th class="hide-m">{{ 'Validité' if is_devis else 'Échéance' }}</th>{% if not is_devis %}<th class="c" title="Facture envoyée au client">Envoyée</th>{% endif %}<th class="n {{ '' if is_devis else 'hide-s' }}">{{ 'Statut' if is_devis else 'Payé' }}</th></tr>
     {% for x in docs %}
     <tr class="click {{ 'draft' if x.status == 'brouillon' }} {{ 'late' if x.late }} {{ 'dim' if x.status == 'annulee' }}"
         data-href="{{ url_for('doc_edit', doc_id=x.id) if x.status == 'brouillon' else url_for('doc_view', doc_id=x.id) }}">
@@ -70,12 +70,13 @@
       <td><div class="t">{{ x.client_name }}</div>{% if x.subject %}<div class="st">{{ x.subject }}</div>{% endif %}
         {% if x.pdp_error and not x.pdp_id and x.status != 'brouillon' %}<span class="pill red">non transmise</span>{% endif %}</td>
       <td class="n hide-m {{ 'neg' if x.sign < 0 }}">{{ (x.sign * x.total_ht)|money }}</td>
-      <td class="n t {{ 'neg' if x.sign < 0 }}">{{ (x.sign * x.total_ttc)|money }}</td>
+      <td class="n t {{ 'neg' if x.sign < 0 }}">{{ (x.sign * x.total_ttc)|money }}
+        {% if not is_devis and x.status not in ('brouillon', 'annulee') %}<div class="st show-s">{% if x.status in ('payee', 'rembourse') %}payée le {{ x.paid_on|date }}{% elif x.late %}<span style="color:var(--orange)">en retard</span>{% elif x.status == 'partielle' %}partiel{% endif %}</div>{% endif %}</td>
       <td class="hide-m">{{ (x.validity_date if is_devis else x.due_date)|date }}</td>
       {% if not is_devis %}<td class="c">{% if x.status != 'brouillon' %}<input type="checkbox" class="sent" data-id="{{ x.id }}"
         {{ 'checked' if x.sent_at }} title="{{ 'Envoyée le ' ~ (x.sent_at|date) if x.sent_at else 'Pas encore envoyée' }}"
         aria-label="Facture {{ x.number }} envoyée au client">{% endif %}</td>{% endif %}
-      <td class="n">
+      <td class="n {{ '' if is_devis else 'hide-s' }}">
         {% if is_devis or x.status in ('brouillon', 'annulee') %}<span class="pill {{ STATUS[x.status][1] }}">{{ STATUS[x.status][0] }}</span>
         {% elif x.status == 'payee' or x.status == 'rembourse' %}{{ x.paid_on|date }}
         {% elif x.late %}<span class="pill orange">En retard</span>
@@ -89,6 +90,8 @@
 <style>
 .list th.c, .list td.c { text-align: center; width: 72px; }
 input.sent { width: 18px; height: 18px; margin: 0; accent-color: var(--green); cursor: pointer; vertical-align: middle; }
+@media (max-width: 640px) { .list th.c, .list td.c { width: 44px; font-size: 0; } .list th.c::after { content: "Env."; font: var(--t-cap); }
+  input.sent { width: 24px; height: 24px; } }
 </style>
 <script>
 document.querySelectorAll('input.sent').forEach(cb => cb.addEventListener('change', async () => {

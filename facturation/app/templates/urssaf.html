@@ -37,11 +37,11 @@
   <div class="card tight">
     <h2>Montants à payer (estimation)</h2>
     <table class="list">
-      <tr><th>Cotisations, contributions et impôts</th><th class="n">C.A.</th><th class="n">Taux</th><th class="n">Montant</th></tr>
+      <tr><th>Cotisations, contributions et impôts</th><th class="n hide-s">C.A.</th><th class="n hide-s">Taux</th><th class="n">Montant</th></tr>
       {% for l in r.lines %}{% if l.base %}
-      <tr><td>{{ l.label }}</td><td class="n">{{ l.base|int_fr }} €</td><td class="n">{{ l.rate|rate }}</td><td class="n t">{{ l.amount|int_fr }} €</td></tr>
+      <tr><td>{{ l.label }}<div class="st show-s">{{ l.rate|rate }} de {{ l.base|int_fr }} €</div></td><td class="n hide-s">{{ l.base|int_fr }} €</td><td class="n hide-s">{{ l.rate|rate }}</td><td class="n t">{{ l.amount|int_fr }} €</td></tr>
       {% endif %}{% endfor %}
-      <tr><td><b>Total estimé</b></td><td></td><td></td><td class="n"><b style="font-size:16px">{{ r.total|int_fr }} €</b></td></tr>
+      <tr><td><b>Total estimé</b></td><td class="hide-s"></td><td class="hide-s"></td><td class="n"><b style="font-size:16px">{{ r.total|int_fr }} €</b></td></tr>
     </table>
   </div>
 </div>

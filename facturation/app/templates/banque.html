@@ -16,14 +16,14 @@
 <p class="small muted">Toutes les 15 minutes, l'appli lit les virements reçus sur Qonto. Quand la référence cite des numéros de factures (« IMAGES CREATIONS 465 ET 474 ») et que le montant correspond à ce qui reste à payer, chaque facture est réglée automatiquement : date du virement, mode « virement » et référence du virement. Sinon, le virement apparaît ici « à vérifier ».</p>
 
 <div class="card tight">
-  <table class="list">
+  <table class="list bank-list">
     <tr><th>Date</th><th>Émetteur · référence</th><th class="n">Montant</th><th>Résultat</th></tr>
     {% for r in rows %}
     <tr class="{{ 'late' if r.status == 'a_verifier' }} {{ 'dim' if r.status == 'ignoree' }}">
-      <td>{{ r.settled_at[:10]|date }}</td>
-      <td><div class="t">{{ r.label or '—' }}</div><div class="st">{{ r.reference or '' }}</div></td>
-      <td class="n t">{{ r.amount|money }}</td>
-      <td>
+      <td class="b-date">{{ r.settled_at[:10]|date }}</td>
+      <td class="b-who"><div class="t">{{ r.label or '—' }}</div><div class="st">{{ r.reference or '' }}</div><div class="st show-s">{{ r.settled_at[:10]|date }}</div></td>
+      <td class="n t b-amt">{{ r.amount|money }}</td>
+      <td class="b-res">
         {% if r.status == 'rapprochee' %}
           {% if r.reason == 'déjà réglée' %}<span class="muted small">Déjà réglée :</span>
             {% for m in r.matched %}<a class="pill" href="{{ url_for('doc_view', doc_id=m.id) }}">Facture {{ m.number }}</a> {% endfor %}

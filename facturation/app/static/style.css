@@ -495,12 +495,153 @@ input.bad { border-color: var(--red) !important; box-shadow: 0 0 0 3px var(--red
     align-items: stretch; padding: var(--s2); box-shadow: var(--pop); }
   .menu.show { display: flex; } .drop { position: static; display: block; box-shadow: none; padding: 0 0 0 var(--s3); background: none; backdrop-filter: none; }
   .burger { display: inline-grid !important; margin-left: auto; }
+  .menu { background: var(--card); max-height: calc(100dvh - 52px); overflow-y: auto; overscroll-behavior: contain; }
+  .menu > .item > a, .menu > .item > span { padding: 10px var(--s3); }
+  .drop a { min-height: 40px; display: flex; align-items: center; }
   .plus { margin-left: 0; }
   .hide-m { display: none; }
   .paper { padding: var(--s5); }
   .head h1 { font-size: 24px; }
   .filters .grow { grid-column: span 1; }
   .fgrid { grid-template-columns: repeat(2, minmax(0, 1fr)); } .fgrid .w3 { grid-column: 1 / -1; }
+}
+
+/* ── Téléphone (≤ 640 px) — le rendu ordinateur n'est pas concerné ─────── */
+.show-s, .ftoggle { display: none; }
+@media (max-width: 640px) {
+  .hide-s { display: none !important; }
+  .show-s { display: block; }
+  main { padding-top: var(--s4); padding-bottom: calc(var(--s8) + env(safe-area-inset-bottom)); }
+  .top .inner, .taskbar, main { padding-left: max(var(--s3), env(safe-area-inset-left)); padding-right: max(var(--s3), env(safe-area-inset-right)); }
+
+  /* champs : 16 px évite le zoom automatique d'iOS, 44 px pour le pouce */
+  input, select, textarea { font-size: 16px; min-height: 44px; }
+  input[type="checkbox"], input[type="radio"] { min-height: 0; }
+  .btn, button { min-height: 40px; }
+  .btn.small, button.small { min-height: 34px; }
+
+  /* rappels (TVA, URSSAF) : le texte prend toute la largeur, le bouton passe dessous */
+  .task { display: grid; grid-template-columns: auto 1fr; gap: var(--s2) var(--s3); padding: var(--s3); align-items: start; }
+  .task .ic { display: none; }
+  .task .txt { min-width: 0; }
+  .task > .btn { grid-column: 1 / -1; width: 100%; }
+
+  /* en-têtes de page : titre, puis actions alignées */
+  .head { gap: var(--s2); margin-bottom: var(--s4); }
+  .head h1 { font-size: 26px; line-height: 1.15; }
+  .head > .spacer { flex-basis: 100%; height: 0; }
+  .head > .btn, .head > button, .head > form > button, .head > a.btn { flex: 1 1 auto; }
+  #dash-edit { display: none; }
+
+  /* cartes et listes */
+  .card { border-radius: var(--r-m); }
+  .card.tight .list th:first-child, .card.tight .list td:first-child { padding-left: var(--s4); }
+  .card.tight .list th:last-child, .card.tight .list td:last-child { padding-right: var(--s4); }
+  .list td, .list th { padding-left: var(--s2); padding-right: var(--s2); }
+  .list .n, .list td.r, .list th.r, .boxed .n { white-space: nowrap; }
+  .summary { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--s4) var(--s4); padding: var(--s4); }
+  .summary > .seg, .summary > .spacer { grid-column: 1 / -1; justify-self: start; }
+  .summary b { font-size: 16px; }
+
+  /* filtres repliés derrière un bouton */
+  .ftoggle { display: flex; width: 100%; justify-content: space-between; }
+  .ftoggle::after { content: "▾"; color: var(--muted); transition: transform var(--d-fast) var(--ease-out); }
+  .ftoggle[aria-expanded="true"]::after { transform: rotate(180deg); }
+  .filters[data-collapse]:not(.open) { display: none; }
+  .filters[data-collapse].open { margin-top: var(--s3); }
+  .filters { grid-template-columns: 1fr 1fr; }
+  .filters .grow { grid-column: 1 / -1; }
+  .filters > div:has(> button.primary:only-child), .filters > button { grid-column: 1 / -1; }
+
+  /* formulaires */
+  .fgrid { grid-template-columns: 1fr; gap: var(--s3); } .fgrid .w2, .fgrid .w3, .fgrid .w4 { grid-column: auto; }
+  .formbar > .btn, .formbar > button { flex: 1 1 auto; }
+  .formbar .left { flex: 1 1 100%; margin-right: 0; }
+  /* éditeur de devis / facture : barre d'enregistrement toujours à portée du pouce */
+  #docform .formbar { position: sticky; bottom: 0; z-index: 5; margin: var(--s4) calc(-1 * var(--s5)) calc(-1 * var(--s5));
+    padding: var(--s3) var(--s5) calc(var(--s3) + env(safe-area-inset-bottom)); background: var(--card);
+    border-radius: 0 0 var(--r-m) var(--r-m); }
+
+  /* devis / facture (lecture) : une ligne = une petite fiche */
+  .doc-lines thead { display: none; }
+  .doc-lines, .doc-lines tbody, .doc-lines tfoot { display: block; width: 100%; }
+  .doc-lines tr.li { display: grid; grid-template-columns: 1fr auto; grid-template-areas: "lib ttc" "qpu ht"; gap: 2px var(--s3);
+    padding: var(--s3) var(--s4); box-shadow: inset 0 -.5px 0 var(--line); }
+  .doc-lines tr.li td { padding: 0 !important; border: 0 !important; background: none; }
+  .doc-lines .c-lib { grid-area: lib; }
+  .doc-lines .c-ttc { grid-area: ttc; font-weight: 600; color: var(--ink); }
+  .doc-lines .c-qty { grid-area: qpu; text-align: left !important; color: var(--muted); font: var(--t-foot); }
+  .doc-lines .c-qty::after { content: " × " attr(data-pu); }
+  .doc-lines .c-pu { display: none; }
+  .doc-lines .c-ht { grid-area: ht; color: var(--muted); font: var(--t-foot); }
+  .doc-lines .c-ht::after { content: " HT"; }
+  .doc-lines tr:not(.li) { display: block; padding: var(--s2) var(--s4); }
+  .doc-lines tr:not(.li) td { display: inline; padding: 0 !important; border: 0 !important; }
+  .doc-lines tr.k-title { font-weight: 600; padding-top: var(--s3); }
+  .doc-lines tfoot tr { display: flex !important; justify-content: space-between; gap: var(--s3); padding: var(--s2) var(--s4); }
+  .doc-lines tfoot td { display: block !important; text-align: right; }
+  .doc-lines tfoot tr.grand { padding-top: var(--s3); padding-bottom: var(--s3); }
+
+  /* règlements */
+  .pay-list thead { display: none; }
+  .pay-list, .pay-list tbody { display: block; }
+  .pay-list tr { display: grid; grid-template-columns: 1fr auto auto; grid-template-areas: "date amt del" "mode mode mode" "ref ref ref";
+    gap: 2px var(--s2); padding: var(--s3) var(--s4); box-shadow: inset 0 -.5px 0 var(--line); align-items: center; }
+  .pay-list td { padding: 0 !important; border: 0 !important; }
+  .pay-list .p-date { grid-area: date; font-weight: 600; } .pay-list .p-amt { grid-area: amt; }
+  .pay-list .p-del { grid-area: del; } .pay-list .p-mode { grid-area: mode; color: var(--muted); font: var(--t-foot); }
+  .pay-list .p-ref { grid-area: ref; color: var(--muted); font: var(--t-foot); word-break: break-all; }
+  .pay-list .p-ref:empty { display: none; }
+
+  /* éditeur de lignes : chaque ligne devient une fiche (libellé, puis qté, unité, prix, TVA) */
+  #lines thead { display: none; }
+  #lines, #lines tbody { display: block; width: 100%; }
+  #lines tr { display: grid; grid-template-columns: 22px repeat(4, minmax(0, 1fr)) 34px; column-gap: var(--s2); row-gap: var(--s2);
+    padding: var(--s3) var(--s2) var(--s3) 0; box-shadow: inset 0 -.5px 0 var(--line-strong); }
+  #lines tr > td { padding: 0 !important; display: block; min-width: 0; }
+  #lines tr > td.hide-m { display: none; }
+  #lines td.grip { grid-row: 1 / span 3; grid-column: 1; align-self: stretch; display: grid; place-items: center; padding: 0 !important; }
+  #lines td.tools { grid-column: 6; grid-row: 1; }
+  #lines td.tools button { width: 34px; height: 34px; min-height: 34px; }
+  #lines tr[data-kind="item"] .c-lib { grid-column: 2 / 6; grid-row: 1; }
+  #lines tr[data-kind="item"] .c-qty { grid-column: 2; grid-row: 2; }
+  #lines tr[data-kind="item"] .c-unit { grid-column: 3; grid-row: 2; }
+  #lines tr[data-kind="item"] .c-pu { grid-column: 4; grid-row: 2; }
+  #lines tr[data-kind="item"] .c-tva { grid-column: 5; grid-row: 2; }
+  #lines tr[data-kind="item"] .c-tot { grid-column: 2 / 7; grid-row: 3; text-align: right; padding-top: 0 !important; }
+  #lines tr[data-kind="item"] .c-tot::before { content: "Total HT  "; color: var(--muted); font-weight: 500; }
+  #lines td[data-l]::before { content: attr(data-l); display: block; font: var(--t-cap); letter-spacing: var(--tr-cap); text-transform: uppercase;
+    color: var(--muted); margin-bottom: 3px; }
+  #lines td[data-l] input, #lines td[data-l] select { padding-left: 8px; padding-right: 4px; }
+  #lines tr:not([data-kind="item"]) > td:not(.grip):not(.tools) { grid-column: 2 / 6; grid-row: 1; }
+  #lines tr:not([data-kind="item"]) > td.tag { display: none; }
+  #lines tr[data-kind="blank"] > td.tag, #lines tr[data-kind="page"] > td.tag { display: block; grid-column: 2 / 6; }
+  #lines tr[data-kind="subtotal"] > td.lt { grid-column: 2 / 6; grid-row: 2; display: block; text-align: right; }
+  #lines .lib-wrap { width: 100%; }
+  .toolbar { gap: var(--s2); }
+  .toolbar button { flex: 1 1 calc(50% - var(--s2)); min-height: 38px; }
+  .toolbar .spacer, .toolbar .tiny { display: none; }
+  .row > table.boxed { width: 100% !important; }
+  .row > div[style*="min-width:260px"] { min-width: 0 !important; }
+
+  /* virements reçus */
+  .bank-list tr:first-child { display: none; }
+  .bank-list tr { display: grid; grid-template-columns: 1fr auto; grid-template-areas: "who amt" "res res"; gap: var(--s2) var(--s3);
+    padding: var(--s3) var(--s4); box-shadow: inset 0 -.5px 0 var(--line); }
+  .bank-list td { padding: 0 !important; border: 0 !important; background: none !important; }
+  .bank-list tr.late { background: var(--orange-soft); }
+  .bank-list .b-date { display: none; } .bank-list .b-who { grid-area: who; } .bank-list .b-amt { grid-area: amt; }
+  .bank-list .b-res { grid-area: res; }
+  .bank-list form.match { width: 100%; }
+
+  /* menus d'actions : feuille en bas d'écran, à portée du pouce, jamais coupée */
+  .menu-btn[open] > summary::before { content: ""; position: fixed; inset: 0; background: rgba(0,0,0,.22); z-index: 29; cursor: default; }
+  .menu-btn .pop { position: fixed; left: var(--s3); right: var(--s3); top: auto; bottom: calc(var(--s3) + env(safe-area-inset-bottom));
+    min-width: 0; max-height: 70vh; overflow-y: auto; transform-origin: bottom center; padding: var(--s2); background: var(--card); }
+  .menu-btn .pop a, .menu-btn .pop button { min-height: 44px; }
+  @starting-style { .menu-btn[open] .pop { opacity: 0; transform: translateY(12px); } }
+
+  .filters[data-collapse] > div:has(> input:not([type="date"])), .filters[data-collapse] > div:has(.combo-wrap) { grid-column: 1 / -1; }
 }
 
 /* ── Accessibilité ──────────────────────────────────────────────────────── */

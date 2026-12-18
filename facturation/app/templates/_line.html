@@ -4,20 +4,20 @@
 <tr class="k-{{ k }}{{ ' is-option' if ln.optional }}" data-kind="{{ k }}">
   <td class="grip" title="Glisser pour déplacer la ligne">⠿</td>
   {%- if k == 'item' %}
-  <td><input name="quantity" inputmode="decimal" value="{{ ln.quantity|qty if ln.quantity not in ('', None) else '1' }}" style="text-align:right"></td>
-  <td><input type="hidden" name="kind_line" value="item">
+  <td class="c-qty" data-l="Qté"><input name="quantity" inputmode="decimal" value="{{ ln.quantity|qty if ln.quantity not in ('', None) else '1' }}" style="text-align:right"></td>
+  <td class="c-lib"><input type="hidden" name="kind_line" value="item">
     <div class="lib-wrap"><textarea name="designation" class="auto lib" rows="1" placeholder="Prestation — tapez ou choisissez ▾">{{ ln.designation }}</textarea>
       <button type="button" class="pick" title="Choisir une prestation enregistrée" tabindex="-1">▼</button></div>
     <textarea name="description" class="auto desc" rows="1" placeholder="Détail (facultatif)">{{ ln.description or '' }}</textarea>
     {% if doc.kind == 'devis' %}<label class="opt"><input type="checkbox" class="optchk" {{ 'checked' if ln.optional }}> En option <span class="muted">(non comptée dans le total)</span></label>{% endif %}
     <input type="hidden" name="optional" class="optval" value="{{ 1 if ln.optional else 0 }}"></td>
-  <td><select name="unit">{% for u in units %}<option {{ 'selected' if (ln.unit or 'u') == u }}>{{ u }}</option>{% endfor %}
+  <td class="c-unit" data-l="Unité"><select name="unit">{% for u in units %}<option {{ 'selected' if (ln.unit or 'u') == u }}>{{ u }}</option>{% endfor %}
     {% if ln.unit and ln.unit not in units %}<option selected>{{ ln.unit }}</option>{% endif %}</select></td>
-  <td><input name="unit_price" inputmode="decimal" value="{{ ln.unit_price|qty if ln.unit_price not in ('', None) else '' }}" style="text-align:right"></td>
-  <td><select name="vat_rate">{% for r in [20, 10, 5.5, 2.1, 0] %}<option value="{{ r }}" {{ 'selected' if (ln.vat_rate or 0)|float == r }}>{{ r|string|replace('.', ',') }} %</option>{% endfor %}</select></td>
+  <td class="c-pu" data-l="PU HT"><input name="unit_price" inputmode="decimal" value="{{ ln.unit_price|qty if ln.unit_price not in ('', None) else '' }}" style="text-align:right"></td>
+  <td class="c-tva" data-l="TVA"><select name="vat_rate">{% for r in [20, 10, 5.5, 2.1, 0] %}<option value="{{ r }}" {{ 'selected' if (ln.vat_rate or 0)|float == r }}>{{ r|string|replace('.', ',') }} %</option>{% endfor %}</select></td>
   <td class="hide-m"><select name="nature" title="Nature de l'activité (déclaration URSSAF)">
     {% for v, l in NATURES.items() %}<option value="{{ v }}" {{ 'selected' if (ln.nature or settings.default_nature) == v }}>{{ {'bnc': 'BNC', 'bic': 'BIC presta.', 'vente': 'Vente', 'debours': 'Débours'}[v] }}</option>{% endfor %}</select></td>
-  <td class="n lt">0,00 €</td>
+  <td class="n lt c-tot">0,00 €</td>
   {%- elif k == 'title' %}
   <td colspan="6"><input type="hidden" name="kind_line" value="title"><textarea name="designation" class="auto title-in" rows="1" placeholder="Titre (facultatif)">{{ ln.designation }}</textarea>{{ hidden_rest() }}</td>
   <td class="tag n">Titre</td>

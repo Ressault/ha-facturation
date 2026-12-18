@@ -37,7 +37,7 @@ def fmt_int(v):
         return v
 
 
-app.jinja_env.filters.update(money=fmt_money, date=fmt_date, rate=fmt_rate, qty=fmt_qty, int_fr=fmt_int)
+app.jinja_env.filters.update(money=lambda v: fmt_money(v).replace(" ", "\u00a0"), date=fmt_date, rate=fmt_rate, qty=fmt_qty, int_fr=fmt_int)
 
 MOIS = ["janvier", "février", "mars", "avril", "mai", "juin", "juillet", "août", "septembre",
         "octobre", "novembre", "décembre"]

@@ -189,6 +189,17 @@ function setMode(m) {
 document.querySelectorAll('.seg[data-mode] button').forEach(b => b.addEventListener('click', () => setMode(b.dataset.m)));
 let initMode = document.documentElement.dataset.mode || 'ht';
 if (document.querySelector('.seg[data-mode]')) setMode(initMode);
+
+// téléphone : filtres repliés derrière un bouton « Filtres »
+document.querySelectorAll('.filters[data-collapse]').forEach(f => {
+  const b = document.createElement('button');
+  b.type = 'button'; b.className = 'ftoggle'; b.setAttribute('aria-expanded', 'false');
+  const sel = [...f.querySelectorAll('select')].map(x => x.selectedOptions[0] && x.selectedOptions[0].text).filter(Boolean);
+  const q = [...f.querySelectorAll('input[type=search], input[name=q]')].map(x => x.value).filter(Boolean);
+  b.textContent = 'Filtres · ' + [...q.map(v => '« ' + v + ' »'), ...sel].join(' · ');
+  b.addEventListener('click', () => { const o = f.classList.toggle('open'); b.setAttribute('aria-expanded', o); });
+  f.before(b);
+});
 </script>
 {% block scripts %}{% endblock %}
 </body>
